@@ -1,0 +1,30 @@
+# Visual Studio user and workspace files
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# Build output and intermediate files
+[Bb]in/
+[Oo]bj/
+Debug/
+Release/
+x64/
+x86/
+
+# Visual Studio/.NET caches
+*.csproj.dtbcache
+*.csproj.dtbcache.json
+*.dll
+*.exe
+*.pdb
+*.cache
+
+# ReSharper and other IDE metadata
+_ReSharper*/
+*.DotSettings.user
+
+# OS files
+Thumbs.db
+Desktop.ini
