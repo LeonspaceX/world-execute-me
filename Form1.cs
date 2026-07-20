@@ -9,6 +9,8 @@ using System.Drawing;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -156,11 +158,14 @@ namespace world_execute_me
 
         Process notepadProcess;
         private readonly List<Process> notepadProcesses = new List<Process>();
-        private const int NotepadCascadeX = 125;
-        private const int NotepadCascadeY = 120;
+        private const int NotepadCascadeX = 70;
+        private const int NotepadCascadeY = 70;
         private Point nextNotepadPosition;
         private bool hasNotepadPosition;
         private CancellationTokenSource drawShellCancellation;
+        private int notepadBlinkStartMs = -1;
+        private int notepadBlinkEndMs = -1;
+        private bool notepadBlinkVisible = true;
         // ====== 1. 设置桌面壁纸 ======
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
@@ -399,6 +404,7 @@ namespace world_execute_me
 
         const int SW_HIDE = 0;
         const int SW_SHOW = 5;
+        const int SW_SHOWNOACTIVATE = 4;
         const int SW_MINIMIZE = 6;
         const int SW_RESTORE = 9;
         private Stopwatch stopwatch = new Stopwatch();
@@ -502,6 +508,35 @@ namespace world_execute_me
             timeline.AddRange(CreateFinalVerseTimeline());
             timeline.AddRange(CreateLoveTimeline());
             timeline = timeline.OrderBy(item => item.TimeMs).ToList();
+            ConfigureFinalNotepadBlink();
+        }
+
+        private void ConfigureFinalNotepadBlink()
+        {
+            TimelineEvent lastNotepadEvent = null;
+            foreach (TimelineEvent timelineEvent in timeline)
+            {
+                if (timelineEvent.Action == "lyric.notepad")
+                {
+                    lastNotepadEvent = timelineEvent;
+                }
+            }
+            if (lastNotepadEvent == null)
+            {
+                return;
+            }
+
+            int lineStartMs = lastNotepadEvent.LineStartMs ?? lastNotepadEvent.TimeMs;
+            LyricLine line = lyrics.OrderBy(item => Math.Abs(item.StartMs - lineStartMs)).FirstOrDefault();
+            if (line == null)
+            {
+                return;
+            }
+
+            int lineEndMs = line.StartMs + line.DurationMs;
+            notepadBlinkStartMs = Math.Max(0, lineEndMs - 1000);
+            notepadBlinkEndMs = lineEndMs;
+            notepadBlinkVisible = true;
         }
 
         private List<TimelineEvent> CreateLockTimeline()
@@ -774,6 +809,56 @@ namespace world_execute_me
             }
         }
 
+        private void UpdateNotepadBlink(int currentMs)
+        {
+            if (notepadBlinkStartMs < 0 || currentMs < notepadBlinkStartMs)
+            {
+                return;
+            }
+
+            if (currentMs >= notepadBlinkEndMs)
+            {
+                if (!notepadBlinkVisible)
+                {
+                    notepadBlinkVisible = true;
+                    SetAllNotepadsVisible(true);
+                }
+                return;
+            }
+
+            int elapsed = currentMs - notepadBlinkStartMs;
+            bool shouldBeVisible = (elapsed / 200) % 2 == 0;
+
+            if (shouldBeVisible != notepadBlinkVisible)
+            {
+                notepadBlinkVisible = shouldBeVisible;
+                SetAllNotepadsVisible(shouldBeVisible);
+            }
+        }
+
+        private void SetAllNotepadsVisible(bool visible)
+        {
+            byte alpha = visible ? (byte)255 : (byte)0;
+            foreach (Process process in notepadProcesses.ToArray())
+            {
+                try
+                {
+                    if (process != null && !process.HasExited)
+                    {
+                        process.Refresh();
+                        IntPtr handle = process.MainWindowHandle;
+                        if (handle != IntPtr.Zero)
+                        {
+                            SetLayeredWindowAttributes(handle, 0, alpha, LWA_ALPHA);
+                        }
+                    }
+                }
+                catch
+                {
+                }
+            }
+        }
+
         private void OpenNotepadWindow(ActiveLyric activeLyric)
         {
             Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
@@ -820,8 +905,11 @@ namespace world_execute_me
             int x = Math.Max(minimumX, Math.Min(activeLyric.NotepadPosition.X, maximumX));
             int y = Math.Max(minimumY, Math.Min(activeLyric.NotepadPosition.Y, maximumY));
 
-            SetWindowPos(notepadWindow, IntPtr.Zero, x, y, 0, 0, SWP_NOSIZE | SWP_NOZORDER);
+            SetWindowPos(notepadWindow, IntPtr.Zero, x, y, 400, 250, 0);
             activeLyric.NotepadPositioned = true;
+            int extendedStyle = GetWindowLong(notepadWindow, GWL_EXSTYLE);
+            SetWindowLong(notepadWindow, GWL_EXSTYLE, extendedStyle | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(notepadWindow, 0, 255, LWA_ALPHA);
             ShowWindow(notepadWindow, SW_SHOW);
         }
 
@@ -2439,13 +2527,44 @@ class Me {
 
         private void OpenExecutionCommandPrompt()
         {
+            string target = GetDefaultGateway() ?? "127.0.0.1";
             executionCommandProcess = Process.Start(new ProcessStartInfo
             {
                 FileName = "cmd.exe",
-                Arguments = "/k ping 127.0.0.1 -t",
+                Arguments = "/k ping " + target + " -t",
                 UseShellExecute = false,
                 CreateNoWindow = false
             });
+        }
+
+        private static string GetDefaultGateway()
+        {
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up)
+                    {
+                        continue;
+                    }
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    {
+                        continue;
+                    }
+
+                    foreach (GatewayIPAddressInformation gateway in ni.GetIPProperties().GatewayAddresses)
+                    {
+                        if (gateway.Address.AddressFamily == AddressFamily.InterNetwork)
+                        {
+                            return gateway.Address.ToString();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
         }
 
         private void CloseExecutionCommandPrompt()
@@ -2748,6 +2867,8 @@ class Me {
         private void timer1_Tick(object sender, EventArgs e)
         {
             int elapsedMilliseconds = (int)stopwatch.Elapsed.TotalMilliseconds;
+
+            UpdateNotepadBlink(elapsedMilliseconds);
 
             while (nextTriggerIndex < timeline.Count && elapsedMilliseconds >= GetTimelineTriggerMs(timeline[nextTriggerIndex]))
             {
