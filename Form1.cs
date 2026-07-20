@@ -2561,8 +2561,9 @@ class Me {
                     }
                 }
             }
-            catch
+            catch (Exception exception)
             {
+                Debug.WriteLine("Unable to get default gateway: " + exception.Message);
             }
             return null;
         }
