@@ -160,7 +160,7 @@ namespace world_execute_me
         private const int NotepadCascadeY = 120;
         private Point nextNotepadPosition;
         private bool hasNotepadPosition;
-        private Process drawShellProcess;
+        private CancellationTokenSource drawShellCancellation;
         // ====== 1. 设置桌面壁纸 ======
         [DllImport("user32.dll", SetLastError = true)]
         static extern bool SystemParametersInfo(uint uiAction, uint uiParam, string pvParam, uint fWinIni);
@@ -239,7 +239,25 @@ namespace world_execute_me
         static extern IntPtr GetDC(IntPtr hWnd);
 
         [DllImport("user32.dll")]
+        static extern IntPtr GetWindowDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        static extern int GetSystemMetrics(int nIndex);
+
+        [DllImport("user32.dll")]
+        static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
+
+        [DllImport("user32.dll")]
+        static extern bool DrawIcon(IntPtr hDC, int x, int y, IntPtr hIcon);
+
+        [DllImport("user32.dll")]
         static extern int ReleaseDC(IntPtr hWnd, IntPtr hDc);
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern IntPtr LoadLibrary(string lpFileName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool FreeLibrary(IntPtr hModule);
 
         [DllImport("gdi32.dll")]
         static extern bool PatBlt(IntPtr hDc, int x, int y, int width, int height, uint rasterOperation);
@@ -333,6 +351,11 @@ namespace world_execute_me
         const uint RDW_ERASE = 0x0004;
         const uint RDW_ALLCHILDREN = 0x0080;
         const uint RDW_UPDATENOW = 0x0100;
+        const int SM_CXSCREEN = 0;
+        const int SM_CYSCREEN = 1;
+        const int DrawShellDurationMs = 8000;
+        const int DrawShellIntervalMs = 20;
+        const int DrawShellIconSize = 32;
 
         public static void SendToNotepad(string text)
         {
@@ -1627,7 +1650,7 @@ class Me {
             CloseExecuteDeleteDialogs();
             CloseOpenMessageBoxes();
             EndStartedProcess(trappedProcess);
-            EndStartedProcess(drawShellProcess);
+            StopDrawShellEffect();
             CloseNotepad();
             DeleteExecutionCopyDirectory();
             RedrawDesktop();
@@ -2118,17 +2141,77 @@ class Me {
 
             Balloon_tip("Made by Leonxie & Chatgpt.", "world.execute(me);", 1000, false);
 
-            ProcessStartInfo psi = new ProcessStartInfo();
-            psi.FileName = "drawshell32.exe";  // 你的exe路径（如果不在程序同目录，请写完整路径）
-            psi.WorkingDirectory = AppDomain.CurrentDomain.BaseDirectory; // 设置工作目录为当前程序目录
-            psi.UseShellExecute = false;   // 不使用外壳执行（便于隐藏窗口）
-            psi.CreateNoWindow = true;     // 不显示控制台窗口
-
-            drawShellProcess = Process.Start(psi);
+            StartDrawShellEffect();
 
             // 如果你要恢复任务栏，可以取消注释：
             // ShowWindow(hTaskbar, SW_SHOW);
         }
+
+        private void StartDrawShellEffect()
+        {
+            StopDrawShellEffect();
+            drawShellCancellation = new CancellationTokenSource();
+            CancellationToken cancellationToken = drawShellCancellation.Token;
+            Task.Run(() => DrawShellIcons(cancellationToken), cancellationToken);
+        }
+
+        private void StopDrawShellEffect()
+        {
+            if (drawShellCancellation == null)
+            {
+                return;
+            }
+
+            drawShellCancellation.Cancel();
+            drawShellCancellation.Dispose();
+            drawShellCancellation = null;
+        }
+
+        private static void DrawShellIcons(CancellationToken cancellationToken)
+        {
+            IntPtr shell32 = LoadLibrary("shell32.dll");
+            if (shell32 == IntPtr.Zero)
+            {
+                return;
+            }
+
+            IntPtr desktopWindow = GetDesktopWindow();
+            IntPtr desktopDc = GetWindowDC(desktopWindow);
+            try
+            {
+                if (desktopDc == IntPtr.Zero)
+                {
+                    return;
+                }
+
+                int screenWidth = GetSystemMetrics(SM_CXSCREEN);
+                int screenHeight = GetSystemMetrics(SM_CYSCREEN);
+                Random random = new Random();
+                Stopwatch stopwatch = Stopwatch.StartNew();
+                while (stopwatch.ElapsedMilliseconds < DrawShellDurationMs && !cancellationToken.IsCancellationRequested)
+                {
+                    int x = random.Next(Math.Max(1, screenWidth - DrawShellIconSize));
+                    int y = random.Next(Math.Max(1, screenHeight - DrawShellIconSize));
+                    IntPtr icon = LoadIcon(shell32, new IntPtr(random.Next(256)));
+                    if (icon != IntPtr.Zero)
+                    {
+                        DrawIcon(desktopDc, x, y, icon);
+                    }
+
+                    Thread.Sleep(DrawShellIntervalMs);
+                }
+            }
+            finally
+            {
+                if (desktopDc != IntPtr.Zero)
+                {
+                    ReleaseDC(desktopWindow, desktopDc);
+                }
+
+                FreeLibrary(shell32);
+            }
+        }
+
         private void execute_2()
         {
             richTextBox1.Text = "";
