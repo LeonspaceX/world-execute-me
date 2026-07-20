@@ -9,6 +9,8 @@ using System.Drawing;
 using System.IO;
 using System.IO.Pipes;
 using System.Linq;
+using System.Net.NetworkInformation;
+using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
@@ -156,8 +158,8 @@ namespace world_execute_me
 
         Process notepadProcess;
         private readonly List<Process> notepadProcesses = new List<Process>();
-        private const int NotepadCascadeX = 125;
-        private const int NotepadCascadeY = 95;
+        private const int NotepadCascadeX = 70;
+        private const int NotepadCascadeY = 70;
         private Point nextNotepadPosition;
         private bool hasNotepadPosition;
         private CancellationTokenSource drawShellCancellation;
@@ -402,6 +404,7 @@ namespace world_execute_me
 
         const int SW_HIDE = 0;
         const int SW_SHOW = 5;
+        const int SW_SHOWNOACTIVATE = 4;
         const int SW_MINIMIZE = 6;
         const int SW_RESTORE = 9;
         private Stopwatch stopwatch = new Stopwatch();
@@ -835,7 +838,7 @@ namespace world_execute_me
 
         private void SetAllNotepadsVisible(bool visible)
         {
-            int cmd = visible ? SW_SHOW : SW_HIDE;
+            byte alpha = visible ? (byte)255 : (byte)0;
             foreach (Process process in notepadProcesses.ToArray())
             {
                 try
@@ -843,7 +846,11 @@ namespace world_execute_me
                     if (process != null && !process.HasExited)
                     {
                         process.Refresh();
-                        ShowWindow(process.MainWindowHandle, cmd);
+                        IntPtr handle = process.MainWindowHandle;
+                        if (handle != IntPtr.Zero)
+                        {
+                            SetLayeredWindowAttributes(handle, 0, alpha, LWA_ALPHA);
+                        }
                     }
                 }
                 catch
@@ -898,8 +905,11 @@ namespace world_execute_me
             int x = Math.Max(minimumX, Math.Min(activeLyric.NotepadPosition.X, maximumX));
             int y = Math.Max(minimumY, Math.Min(activeLyric.NotepadPosition.Y, maximumY));
 
-            SetWindowPos(notepadWindow, IntPtr.Zero, x, y, 400, 250, SWP_NOZORDER);
+            SetWindowPos(notepadWindow, IntPtr.Zero, x, y, 400, 250, 0);
             activeLyric.NotepadPositioned = true;
+            int extendedStyle = GetWindowLong(notepadWindow, GWL_EXSTYLE);
+            SetWindowLong(notepadWindow, GWL_EXSTYLE, extendedStyle | WS_EX_LAYERED);
+            SetLayeredWindowAttributes(notepadWindow, 0, 255, LWA_ALPHA);
             ShowWindow(notepadWindow, SW_SHOW);
         }
 
@@ -2517,13 +2527,44 @@ class Me {
 
         private void OpenExecutionCommandPrompt()
         {
+            string target = GetDefaultGateway() ?? "127.0.0.1";
             executionCommandProcess = Process.Start(new ProcessStartInfo
             {
                 FileName = "cmd.exe",
-                Arguments = "/k ping 127.0.0.1 -t",
+                Arguments = "/k ping " + target + " -t",
                 UseShellExecute = false,
                 CreateNoWindow = false
             });
+        }
+
+        private static string GetDefaultGateway()
+        {
+            try
+            {
+                foreach (NetworkInterface ni in NetworkInterface.GetAllNetworkInterfaces())
+                {
+                    if (ni.OperationalStatus != OperationalStatus.Up)
+                    {
+                        continue;
+                    }
+                    if (ni.NetworkInterfaceType == NetworkInterfaceType.Loopback)
+                    {
+                        continue;
+                    }
+
+                    foreach (GatewayIPAddressInformation gateway in ni.GetIPProperties().GatewayAddresses)
+                    {
+                        if (gateway.Address.AddressFamily == AddressFamily.InterNetwork)
+                        {
+                            return gateway.Address.ToString();
+                        }
+                    }
+                }
+            }
+            catch
+            {
+            }
+            return null;
         }
 
         private void CloseExecutionCommandPrompt()
