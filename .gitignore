@@ -12,6 +12,8 @@ Debug/
 Release/
 x64/
 x86/
+efi/obj/
+efi/output/
 
 # Visual Studio/.NET caches
 *.csproj.dtbcache
