@@ -10,7 +10,7 @@ using System.Runtime.InteropServices;
 [assembly: AssemblyConfiguration("")]
 [assembly: AssemblyCompany("leonxie.cn")]
 [assembly: AssemblyProduct("world.execute(me);")]
-[assembly: AssemblyCopyright("Copyright © Leonxie 2025")]
+[assembly: AssemblyCopyright("Copyright © Leonxie 2025-2026")]
 [assembly: AssemblyTrademark("")]
 [assembly: AssemblyCulture("")]
 
