@@ -44,13 +44,14 @@
             // 
             // label1
             // 
-            this.label1.AutoSize = true;
+            this.label1.Dock = System.Windows.Forms.DockStyle.Bottom;
             this.label1.ForeColor = System.Drawing.SystemColors.Highlight;
-            this.label1.Location = new System.Drawing.Point(118, 433);
+            this.label1.Location = new System.Drawing.Point(0, 463);
             this.label1.Name = "label1";
-            this.label1.Size = new System.Drawing.Size(208, 30);
+            this.label1.Size = new System.Drawing.Size(477, 56);
             this.label1.TabIndex = 1;
-            this.label1.Text = "From AD to BC";
+            this.label1.Text = "To A.D to B.C";
+            this.label1.TextAlign = System.Drawing.ContentAlignment.MiddleCenter;
             // 
             // Timetravel
             // 
@@ -58,8 +59,8 @@
             this.AutoScaleMode = System.Windows.Forms.AutoScaleMode.Font;
             this.ClientSize = new System.Drawing.Size(477, 519);
             this.ControlBox = false;
-            this.Controls.Add(this.label1);
             this.Controls.Add(this.monthCalendar1);
+            this.Controls.Add(this.label1);
             this.ForeColor = System.Drawing.SystemColors.ControlText;
             this.MaximizeBox = false;
             this.MinimizeBox = false;
@@ -70,7 +71,6 @@
             this.TopMost = true;
             this.Load += new System.EventHandler(this.Timetravel_Load);
             this.ResumeLayout(false);
-            this.PerformLayout();
 
         }
 

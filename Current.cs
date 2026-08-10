@@ -13,8 +13,19 @@ namespace world_execute_me
 {
     public partial class Current : Form
     {
-        [DllImport("shell32.dll", CharSet = CharSet.Auto)]
-        static extern IntPtr ExtractIcon(IntPtr hInst, string lpszExeFileName, int nIconIndex);
+        private static readonly Guid BatteryClassGuid =
+            new Guid("72631E54-78A4-11D0-BCF7-00AA00B7B32A");
+
+        [DllImport("setupapi.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool SetupDiLoadClassIcon(
+            ref Guid classGuid,
+            out IntPtr largeIcon,
+            out int miniIconIndex);
+
+        [DllImport("user32.dll", SetLastError = true)]
+        [return: MarshalAs(UnmanagedType.Bool)]
+        private static extern bool DestroyIcon(IntPtr hIcon);
         public Current()
         {
             InitializeComponent();
@@ -33,15 +44,19 @@ namespace world_execute_me
 
         private void SetBatteryIcon()
         {
-            IntPtr hIcon = ExtractIcon(IntPtr.Zero, @"C:\Windows\System32\shell32.dll", 214);
-            if (hIcon != IntPtr.Zero)
+            Guid batteryClassGuid = BatteryClassGuid;
+            IntPtr batteryIcon;
+            int miniIconIndex;
+            if (SetupDiLoadClassIcon(ref batteryClassGuid, out batteryIcon, out miniIconIndex)
+                && batteryIcon != IntPtr.Zero)
             {
-                this.Icon = Icon.FromHandle(hIcon);
-                // 转换 Icon → Bitmap 给 PictureBox
-                Bitmap bmp = Icon.FromHandle(hIcon).ToBitmap();
-                pictureBox1.Image = bmp;
+                using (Icon icon = Icon.FromHandle(batteryIcon))
+                {
+                    this.Icon = (Icon)icon.Clone();
+                    pictureBox1.Image = icon.ToBitmap();
+                }
 
-                // 让 PictureBox 自动缩放图标
+                DestroyIcon(batteryIcon);
                 pictureBox1.SizeMode = PictureBoxSizeMode.Zoom;
             }
         }

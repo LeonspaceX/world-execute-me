@@ -23,6 +23,25 @@ namespace world_execute_me
 {
     public partial class Form1 : Form
     {
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)]
+        private struct RTL_OSVERSIONINFOEX
+        {
+            public uint dwOSVersionInfoSize;
+            public uint dwMajorVersion;
+            public uint dwMinorVersion;
+            public uint dwBuildNumber;
+            public uint dwPlatformId;
+
+            [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)]
+            public string szCSDVersion;
+
+            public ushort wServicePackMajor;
+            public ushort wServicePackMinor;
+            public ushort wSuiteMask;
+            public byte wProductType;
+            public byte wReserved;
+        }
+
         private enum LyricsTarget
         {
             Console,
@@ -376,6 +395,9 @@ namespace world_execute_me
 
         [DllImport("ntdll.dll")]
         private static extern int RtlSetProcessIsCritical(byte newValue, out byte previousValue, byte needScb);
+
+        [DllImport("ntdll.dll")]
+        private static extern int RtlGetVersion(ref RTL_OSVERSIONINFOEX versionInfo);
 
         const uint WM_SETTEXT = 0x000C;
         const uint WM_CLOSE = 0x0010;
@@ -2264,9 +2286,19 @@ class Me {
                 {
                     originalWallpaperPath = Registry.GetValue(@"HKEY_CURRENT_USER\Control Panel\Desktop", "WallPaper", string.Empty) as string;
                 }
-                SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaperPath,
+                wallpaperChanged = SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, wallpaperPath,
                     SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
-                wallpaperChanged = true;
+                if (!wallpaperChanged)
+                {
+                    string bmpWallpaperPath = Path.Combine(Path.GetTempPath(), "world-execute-me-wallpaper.bmp");
+                    using (Image wallpaper = Image.FromFile(wallpaperPath))
+                    {
+                        wallpaper.Save(bmpWallpaperPath, System.Drawing.Imaging.ImageFormat.Bmp);
+                    }
+
+                    wallpaperChanged = SystemParametersInfo(SPI_SETDESKWALLPAPER, 0, bmpWallpaperPath,
+                        SPIF_UPDATEINIFILE | SPIF_SENDWININICHANGE);
+                }
             }
             else
             {
@@ -3324,6 +3356,18 @@ class Me {
         {
             agreeDistructive = AgreeDistructive;
             InitializeComponent();
+            // 兼容Win 10以下抗锯齿，避免出现文字彩边
+            richTextBox1.UseSelfDrawing = IsPreWindows10();
+        }
+
+        private static bool IsPreWindows10()
+        {
+            RTL_OSVERSIONINFOEX versionInfo = new RTL_OSVERSIONINFOEX
+            {
+                dwOSVersionInfoSize = (uint)Marshal.SizeOf(typeof(RTL_OSVERSIONINFOEX))
+            };
+
+            return RtlGetVersion(ref versionInfo) == 0 && versionInfo.dwMajorVersion < 10;
         }
 
         protected override void OnClosing(CancelEventArgs e)
