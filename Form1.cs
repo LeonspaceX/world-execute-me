@@ -306,9 +306,6 @@ namespace world_execute_me
         static extern IntPtr GetWindowDC(IntPtr hWnd);
 
         [DllImport("user32.dll")]
-        static extern int GetSystemMetrics(int nIndex);
-
-        [DllImport("user32.dll")]
         static extern IntPtr LoadIcon(IntPtr hInstance, IntPtr lpIconName);
 
         [DllImport("user32.dll")]
@@ -325,6 +322,9 @@ namespace world_execute_me
 
         [DllImport("gdi32.dll")]
         static extern bool PatBlt(IntPtr hDc, int x, int y, int width, int height, uint rasterOperation);
+
+        [DllImport("gdi32.dll")]
+        static extern int GetDeviceCaps(IntPtr hDc, int index);
 
         [DllImport("gdi32.dll")]
         static extern bool StretchBlt(IntPtr hdcDest, int xDest, int yDest, int widthDest, int heightDest, IntPtr hdcSrc, int xSrc, int ySrc, int widthSrc, int heightSrc, uint rasterOperation);
@@ -430,8 +430,8 @@ namespace world_execute_me
         const uint RDW_ERASE = 0x0004;
         const uint RDW_ALLCHILDREN = 0x0080;
         const uint RDW_UPDATENOW = 0x0100;
-        const int SM_CXSCREEN = 0;
-        const int SM_CYSCREEN = 1;
+        const int DESKTOPVERTRES = 117;
+        const int DESKTOPHORZRES = 118;
         const int DrawShellDurationMs = 8000;
         const int DrawShellIntervalMs = 20;
         const int DrawShellIconSize = 32;
@@ -1959,11 +1959,17 @@ class Me {
 
         private void InvertDesktop()
         {
-            Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
             IntPtr desktopDc = GetDC(IntPtr.Zero);
+            if (desktopDc == IntPtr.Zero)
+            {
+                return;
+            }
+
             try
             {
-                PatBlt(desktopDc, screenBounds.Left, screenBounds.Top, screenBounds.Width, screenBounds.Height, DSTINVERT);
+                int screenWidth = GetDeviceCaps(desktopDc, DESKTOPHORZRES);
+                int screenHeight = GetDeviceCaps(desktopDc, DESKTOPVERTRES);
+                PatBlt(desktopDc, 0, 0, screenWidth, screenHeight, DSTINVERT);
             }
             finally
             {
@@ -1973,21 +1979,27 @@ class Me {
 
         private void ShrinkDesktop()
         {
-            Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
-            desktopShrinkInset = Math.Min(desktopShrinkInset + 30, Math.Min(screenBounds.Width, screenBounds.Height) / 3);
             IntPtr desktopDc = GetDC(IntPtr.Zero);
+            if (desktopDc == IntPtr.Zero)
+            {
+                return;
+            }
+
             try
             {
+                int screenWidth = GetDeviceCaps(desktopDc, DESKTOPHORZRES);
+                int screenHeight = GetDeviceCaps(desktopDc, DESKTOPVERTRES);
+                desktopShrinkInset = Math.Min(desktopShrinkInset + 30, Math.Min(screenWidth, screenHeight) / 3);
                 StretchBlt(desktopDc,
-                    screenBounds.Left + desktopShrinkInset,
-                    screenBounds.Top + desktopShrinkInset,
-                    screenBounds.Width - desktopShrinkInset * 2,
-                    screenBounds.Height - desktopShrinkInset * 2,
+                    desktopShrinkInset,
+                    desktopShrinkInset,
+                    screenWidth - desktopShrinkInset * 2,
+                    screenHeight - desktopShrinkInset * 2,
                     desktopDc,
-                    screenBounds.Left,
-                    screenBounds.Top,
-                    screenBounds.Width,
-                    screenBounds.Height,
+                    0,
+                    0,
+                    screenWidth,
+                    screenHeight,
                     SRCCOPY);
             }
             finally
@@ -2356,8 +2368,8 @@ class Me {
                     return;
                 }
 
-                int screenWidth = GetSystemMetrics(SM_CXSCREEN);
-                int screenHeight = GetSystemMetrics(SM_CYSCREEN);
+                int screenWidth = GetDeviceCaps(desktopDc, DESKTOPHORZRES);
+                int screenHeight = GetDeviceCaps(desktopDc, DESKTOPVERTRES);
                 Random random = new Random();
                 Stopwatch stopwatch = Stopwatch.StartNew();
                 while (stopwatch.ElapsedMilliseconds < DrawShellDurationMs && !cancellationToken.IsCancellationRequested)
@@ -3278,23 +3290,29 @@ class Me {
 
         private void SkewDesktop()
         {
-            Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
             IntPtr desktopDc = GetDC(IntPtr.Zero);
+            if (desktopDc == IntPtr.Zero)
+            {
+                return;
+            }
+
             try
             {
+                int screenWidth = GetDeviceCaps(desktopDc, DESKTOPHORZRES);
+                int screenHeight = GetDeviceCaps(desktopDc, DESKTOPVERTRES);
                 POINT[] destinationPoints =
                 {
-                    new POINT { X = screenBounds.Left + 35, Y = screenBounds.Top + 25 },
-                    new POINT { X = screenBounds.Right - 35, Y = screenBounds.Top + 5 },
-                    new POINT { X = screenBounds.Left + 5, Y = screenBounds.Bottom - 25 }
+                    new POINT { X = 35, Y = 25 },
+                    new POINT { X = screenWidth - 35, Y = 5 },
+                    new POINT { X = 5, Y = screenHeight - 25 }
                 };
                 PlgBlt(desktopDc,
                     destinationPoints,
                     desktopDc,
-                    screenBounds.Left,
-                    screenBounds.Top,
-                    screenBounds.Width,
-                    screenBounds.Height,
+                    0,
+                    0,
+                    screenWidth,
+                    screenHeight,
                     IntPtr.Zero,
                     0,
                     0);
