@@ -15,12 +15,6 @@ if errorlevel 1 exit /b %errorlevel%
 set "OUTPUT=%~dp0bin\Debug"
 if not exist "%OUTPUT%" mkdir "%OUTPUT%"
 
-copy /y "%~dp0lyrics.json" "%OUTPUT%\lyrics.json" >nul
-if errorlevel 1 exit /b %errorlevel%
-
-copy /y "%~dp0wallpaper.png" "%OUTPUT%\wallpaper.png" >nul
-if errorlevel 1 exit /b %errorlevel%
-
 where ffmpeg >nul 2>nul
 if errorlevel 1 (
     echo FFmpeg was not found in PATH.
